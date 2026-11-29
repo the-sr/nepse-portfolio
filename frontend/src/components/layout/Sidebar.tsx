@@ -6,6 +6,7 @@ import {
   FileText,
   LayoutDashboard,
   Mail,
+  Radio,
   Settings as SettingsIcon,
   Sparkles,
   TrendingUp,
@@ -15,6 +16,7 @@ import { cn } from '@/lib/cn';
 
 const items = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/live-market', label: 'Live Market', icon: Radio },
   { to: '/portfolio', label: 'Portfolio', icon: BriefcaseBusiness },
   { to: '/analysis', label: 'Analysis', icon: Sparkles },
   { to: '/alerts', label: 'Alerts', icon: BellRing },
@@ -88,7 +90,7 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
               NEPSE market feed
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              Live prices scraped from Sharesansar. Seeded history is labelled until real data builds up.
+              Live prices from NEPSE with a fallback scraper. Seeded history is labelled until real data builds up.
             </p>
             <div className="mt-3 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />

@@ -5,6 +5,7 @@ import ProtectedRoute from '@/components/layout/ProtectedRoute';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import Dashboard from '@/pages/Dashboard';
+import LiveMarket from '@/pages/LiveMarket';
 import PortfolioPage from '@/pages/Portfolio';
 import StockDetailPage from '@/pages/StockDetail';
 import Analysis from '@/pages/Analysis';
@@ -28,6 +29,7 @@ export default function App() {
           )}
         >
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/live-market" element={<LiveMarket />} />
           <Route path="/portfolio" element={<PortfolioPage />} />
           <Route path="/stocks/:symbol" element={<StockDetailPage />} />
           <Route path="/analysis" element={<Analysis />} />
