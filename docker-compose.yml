@@ -18,12 +18,16 @@ services:
     restart: unless-stopped
 
   ml-service:
-    build:
-      context: ./ml-service
+    image: ghcr.io/the-sr/nepse-portfolio/ml:v0.4.6
+    pull_policy: always
     container_name: nepse-ml
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-nepse}:${POSTGRES_PASSWORD:-nepse}@postgres:5432/${POSTGRES_DB:-nepse_portfolio}
       MODEL_DIR: /app/models
+      ML_AUTO_TRAIN: ${ML_AUTO_TRAIN:-true}
+      ML_MODEL_MAX_AGE_HOURS: ${ML_MODEL_MAX_AGE_HOURS:-24}
+      ML_TRAIN_CHECK_INTERVAL_SECONDS: ${ML_TRAIN_CHECK_INTERVAL_SECONDS:-300}
+      ML_MIN_TRAIN_ROWS: ${ML_MIN_TRAIN_ROWS:-200}
       CORS_ORIGINS: "*"
     ports:
       - "${ML_PORT:-8000}:8000"
@@ -41,8 +45,8 @@ services:
     restart: unless-stopped
 
   backend:
-    build:
-      context: ./backend
+    image: ghcr.io/the-sr/nepse-portfolio/backend:v0.4.6
+    pull_policy: always
     container_name: nepse-backend
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nepse_portfolio}
@@ -79,8 +83,8 @@ services:
     restart: unless-stopped
 
   frontend:
-    build:
-      context: ./frontend
+    image: ghcr.io/the-sr/nepse-portfolio/frontend:v0.4.6
+    pull_policy: always
     container_name: nepse-frontend
     ports:
       - "${FRONTEND_PORT:-3000}:80"

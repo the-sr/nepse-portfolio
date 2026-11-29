@@ -1,3 +1,5 @@
+import logging
+import threading
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -5,18 +7,81 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from .config import CORS_ORIGINS
+from .config import (
+    AUTO_TRAIN,
+    CORS_ORIGINS,
+    MIN_TRAIN_ROWS,
+    MODEL_MAX_AGE_HOURS,
+    TRAIN_CHECK_INTERVAL_SECONDS,
+)
 from .db import load_all_prices, load_symbol_prices
 from .features import latest_feature_row
 from .model import Recommender
 
+logger = logging.getLogger(__name__)
 recommender = Recommender()
+stop_event = threading.Event()
+
+
+def train_from_db() -> dict:
+    prices = load_all_prices()
+    if len(prices) < MIN_TRAIN_ROWS:
+        raise ValueError(f"Only {len(prices)} price rows; need at least {MIN_TRAIN_ROWS}")
+    return recommender.train(prices)
+
+
+def auto_trainer_loop() -> None:
+    while not stop_event.is_set():
+        try:
+            if recommender.needs_training(MODEL_MAX_AGE_HOURS):
+                logger.info(
+                    "Auto-training check: model missing or older than %.1f hours",
+                    MODEL_MAX_AGE_HOURS,
+                )
+                try:
+                    metadata = train_from_db()
+                    logger.info(
+                        "Auto-training complete: version=%s samples=%s accuracy=%s",
+                        metadata.get("modelVersion"),
+                        metadata.get("samples"),
+                        metadata.get("accuracy"),
+                    )
+                except ValueError as exc:
+                    logger.warning("Auto-training deferred: %s", exc)
+                except Exception:  # noqa: BLE001
+                    logger.exception("Auto-training failed")
+        except Exception:  # noqa: BLE001
+            logger.exception("Auto-training check failed")
+        stop_event.wait(TRAIN_CHECK_INTERVAL_SECONDS)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     recommender.load()
-    yield
+    thread = None
+    if AUTO_TRAIN:
+        stop_event.clear()
+        thread = threading.Thread(
+            target=auto_trainer_loop,
+            name="ml-auto-trainer",
+            daemon=True,
+        )
+        thread.start()
+        logger.info(
+            "Auto-trainer started (interval=%ss, max age=%.1fh, min rows=%s)",
+            TRAIN_CHECK_INTERVAL_SECONDS,
+            MODEL_MAX_AGE_HOURS,
+            MIN_TRAIN_ROWS,
+        )
+    else:
+        logger.info("Auto-trainer disabled by ML_AUTO_TRAIN=false")
+
+    try:
+        yield
+    finally:
+        stop_event.set()
+        if thread is not None:
+            thread.join(timeout=2)
 
 
 app = FastAPI(
@@ -91,7 +156,11 @@ def build_reasons(row, request: PredictRequest, probabilities) -> list[str]:
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "modelLoaded": recommender.loaded}
+    return {
+        "status": "ok",
+        "modelLoaded": recommender.loaded,
+        "training": recommender.training,
+    }
 
 
 @app.get("/model/status")
@@ -104,10 +173,7 @@ def model_status():
 @app.post("/train")
 def train():
     try:
-        prices = load_all_prices()
-        if prices.empty:
-            raise HTTPException(status_code=422, detail="No price history in the database")
-        metadata = recommender.train(prices)
+        metadata = train_from_db()
         return {"status": "trained", **metadata}
     except HTTPException:
         raise

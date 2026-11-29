@@ -187,6 +187,14 @@ python3 -m venv .venv
 
 - Docs / health: `http://localhost:8000/docs`, `http://localhost:8000/health`
 - Point the backend at it with `ML_SERVICE_URL=http://localhost:8000` (default) and `ML_ENABLED=true`.
+- The model trains automatically in the background when it is missing and is retrained when older
+  than `ML_MODEL_MAX_AGE_HOURS` (24 hours by default). If the database has too little history yet,
+  training is retried on the check interval. Users see rule-based recommendations until the first
+  model is ready, then the dashboard/analysis cards switch to `ML` on their next refresh.
+- `GET /model/status` shows load state, training state, version, samples, accuracy and the last error.
+- The trained model is stored in the `ml_models` Docker volume at `/app/models/recommender.joblib`,
+  so it is shared by all users and survives container restarts.
+- `make train-ml` still forces an immediate retrain when needed.
 
 ### 5. Environment variables
 

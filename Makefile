@@ -3,7 +3,7 @@ COMPOSE := docker compose
 
 .PHONY: help up down restart build logs ps clean reset train-ml \
 	backend-build backend-test backend-run frontend-install frontend-build \
-	frontend-test frontend-run ml-install ml-test ml-run test smoke phone
+	frontend-test frontend-run ml-install ml-test ml-run ml-status test smoke phone
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -37,6 +37,9 @@ reset: clean up ## Recreate everything from scratch (deletes database!)
 
 train-ml: ## Train the ML model on the data currently in Postgres
 	curl -fsS -X POST http://localhost:$${ML_PORT:-8000}/train | python3 -m json.tool
+
+ml-status: ## Show ML model/training status
+	curl -fsS http://localhost:$${ML_PORT:-8000}/model/status | python3 -m json.tool
 
 backend-build: ## Compile the backend
 	cd backend && ./mvnw -B -DskipTests package
