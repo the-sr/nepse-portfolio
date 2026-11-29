@@ -18,7 +18,7 @@ services:
     restart: unless-stopped
 
   ml-service:
-    image: ghcr.io/the-sr/nepse-portfolio/ml:v0.4.7
+    image: ghcr.io/the-sr/nepse-portfolio/ml:v0.4.9
     pull_policy: always
     container_name: nepse-ml
     environment:
@@ -45,7 +45,7 @@ services:
     restart: unless-stopped
 
   backend:
-    image: ghcr.io/the-sr/nepse-portfolio/backend:v0.4.7
+    image: ghcr.io/the-sr/nepse-portfolio/backend:v0.4.9
     pull_policy: always
     container_name: nepse-backend
     environment:
@@ -83,7 +83,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    image: ghcr.io/the-sr/nepse-portfolio/frontend:v0.4.7
+    image: ghcr.io/the-sr/nepse-portfolio/frontend:v0.4.9
     pull_policy: always
     container_name: nepse-frontend
     ports:
