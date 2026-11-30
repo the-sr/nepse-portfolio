@@ -4,6 +4,10 @@ import java.util.Map;
 
 public interface ScraperService {
     Map<String, Object> scrape(boolean force);
+
+    /** Refresh the market-status snapshot on the same cadence as live quotes. */
+    void refreshMarketStatus();
+
     boolean isMarketOpen();
     Map<String, Object> status(String message);
 

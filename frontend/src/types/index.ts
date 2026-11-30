@@ -12,6 +12,19 @@ export interface AuthResponse {
   user: User;
 }
 
+export interface MarketStatusInfo {
+  marketStatus: {
+    open: boolean;
+    source: 'API' | 'CALENDAR' | string;
+    businessDate: string;
+    fetchedAt?: string;
+  };
+  lastAttempt?: string;
+  lastSuccess?: boolean;
+  lastRows?: number;
+  lastMessage?: string | null;
+}
+
 export interface Stock {
   id: number;
   symbol: string;

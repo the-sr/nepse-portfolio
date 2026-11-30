@@ -3,6 +3,7 @@ package com.nepse.portfolio.service.market;
 import lombok.extern.slf4j.Slf4j;
 
 import com.nepse.portfolio.dto.AlertDtos.AlertEventDto;
+import com.nepse.portfolio.dto.MarketDtos.MarketStatusDto;
 import com.nepse.portfolio.dto.MarketDtos.StockDto;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -21,12 +22,19 @@ public class StreamServiceImpl implements StreamService {
     private final List<SseEmitter> priceEmitters = new CopyOnWriteArrayList<>();
     private final Map<Long, List<SseEmitter>> alertEmitters = new ConcurrentHashMap<>();
 
+    /** Last status snapshot, replayed to clients that connect mid-cycle. */
+    private volatile MarketStatusDto latestStatus;
+
     public SseEmitter subscribePrices() {
         SseEmitter emitter = new SseEmitter(0L);
         priceEmitters.add(emitter);
         emitter.onCompletion(() -> priceEmitters.remove(emitter));
         emitter.onTimeout(() -> priceEmitters.remove(emitter));
         emitter.onError(error -> priceEmitters.remove(emitter));
+        MarketStatusDto status = latestStatus;
+        if (status != null) {
+            send(emitter, "status", status);
+        }
         return emitter;
     }
 
@@ -45,6 +53,13 @@ public class StreamServiceImpl implements StreamService {
         }
         for (SseEmitter emitter : priceEmitters) {
             send(emitter, "prices", prices);
+        }
+    }
+
+    public void broadcastMarketStatus(MarketStatusDto status) {
+        latestStatus = status;
+        for (SseEmitter emitter : priceEmitters) {
+            send(emitter, "status", status);
         }
     }
 

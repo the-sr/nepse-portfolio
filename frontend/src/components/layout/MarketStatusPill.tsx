@@ -3,18 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import NepaliDate from 'nepali-date-converter';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-
-export interface MarketStatusInfo {
-  marketStatus: {
-    open: boolean;
-    source: 'API' | 'CALENDAR';
-    businessDate: string;
-  };
-  lastAttempt?: string;
-  lastSuccess?: boolean;
-  lastRows?: number;
-  lastMessage?: string | null;
-}
+import { useMarketStatusStream } from '@/lib/streams';
+import type { MarketStatusInfo } from '@/types';
 
 const englishDay = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
 const englishDate = new Intl.DateTimeFormat('en-US', {
@@ -52,15 +42,16 @@ function nepaliDateLabel(date: Date): string {
 
 /**
  * Market-open verdict from NEPSE (falling back to the calendar), coloured
- * red/green, dated with the business date when NEPSE supplies it and today
- * (Nepal time) otherwise. The tooltip carries the Bikram Sambat date.
+ * red/green, dated with today in Nepal time. The tooltip carries the Bikram
+ * Sambat date.
  */
 export default function MarketStatusPill() {
+  useMarketStatusStream();
   const { data } = useQuery<MarketStatusInfo>({
     queryKey: ['market-status'],
     queryFn: async () => (await api.get('/market/status')).data,
-    refetchInterval: 60_000,
-    staleTime: 30_000,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
     retry: 1,
   });
 

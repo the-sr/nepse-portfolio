@@ -69,11 +69,11 @@ app:
     enabled: ${SCRAPER_ENABLED:true}
     live-url: ${SCRAPER_LIVE_URL:https://www.sharesansar.com/live-trading}
     interval-ms: ${SCRAPER_INTERVAL_MS:90000}
-    # NEPSE fetch window (in `timezone`). Periodic runs outside the window make
-    # no requests at all; admin force-scrapes bypass it. Set SCRAPER_ACTIVE_TO
-    # to e.g. 15:10 if you want to catch NEPSE's post-close final prints.
-    active-from: ${SCRAPER_ACTIVE_FROM:11:00}
-    active-to: ${SCRAPER_ACTIVE_TO:15:00}
+    # NEPSE fetch window (in `timezone`). Both status and quote refreshes run
+    # inside it; periodic runs outside the window make no NEPSE requests at all.
+    # Admin force-scrapes bypass it.
+    active-from: ${SCRAPER_ACTIVE_FROM:10:58}
+    active-to: ${SCRAPER_ACTIVE_TO:15:02}
     timezone: Asia/Kathmandu
     user-agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
     request-timeout-ms: 15000
@@ -81,7 +81,7 @@ app:
   # the app_settings table and admins edit it via PUT /api/admin/market/calendar.
   # NEPSE has changed its trading week before (Sun-Thu -> Mon-Fri).
   market-calendar:
-    trading-days: ${MARKET_TRADING_DAYS:SUN,MON,TUE,WED,THU}
+    trading-days: ${MARKET_TRADING_DAYS:MON,TUE,WED,THU,FRI}
     market-open: "11:00"
     market-close: "15:00"
   # Live quote providers, tried in order until one succeeds.

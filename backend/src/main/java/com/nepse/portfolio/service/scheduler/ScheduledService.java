@@ -32,6 +32,11 @@ public class ScheduledService {
 
     @Scheduled(fixedDelayString = "${app.scraper.interval-ms:90000}", initialDelayString = "15000")
     public void refreshPrices() {
+        try {
+            scraperService.refreshMarketStatus();
+        } catch (Exception ex) {
+            log.warn("Market status refresh failed: {}", ex.getMessage());
+        }
         scraperService.scrape(false);
     }
 
