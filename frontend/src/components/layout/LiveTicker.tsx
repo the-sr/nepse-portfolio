@@ -5,18 +5,18 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatPercent, pnlClass } from '@/lib/format';
-import { usePriceStream } from '@/lib/streams';
-import type { Stock } from '@/types';
-import type { MarketStatusInfo } from './MarketStatusPill';
+import { useMarketStatusStream, usePriceStream } from '@/lib/streams';
+import type { MarketStatusInfo, Stock } from '@/types';
 
 export default function LiveTicker({ initial = [] }: { initial?: Stock[] }) {
   const [prices, setPrices] = useState<Stock[]>(initial);
 
+  useMarketStatusStream();
   const { data } = useQuery<MarketStatusInfo>({
     queryKey: ['market-status'],
     queryFn: async () => (await api.get('/market/status')).data,
-    refetchInterval: 60_000,
-    staleTime: 30_000,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
   });
 
   const isOpen = data?.marketStatus?.open ?? true;

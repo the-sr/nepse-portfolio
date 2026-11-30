@@ -13,6 +13,15 @@ public final class MarketDtos {
     private MarketDtos() {
     }
 
+    /** Latest market-open verdict shared by the status endpoint and the SSE stream. */
+    public record MarketStatusDto(
+            boolean open,
+            String source,
+            String businessDate,
+            Instant fetchedAt
+    ) {
+    }
+
     public record StockDto(
             Long id,
             String symbol,

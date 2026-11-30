@@ -20,15 +20,14 @@ import {
   formatSignedNpr,
   pnlClass,
 } from '@/lib/format';
-import { usePriceStream } from '@/lib/streams';
+import { useMarketStatusStream, usePriceStream } from '@/lib/streams';
 import { PageHeader } from '@/components/ui/PageHeader';
 import Card from '@/components/ui/Card';
 import StatCard from '@/components/ui/StatCard';
 import Badge from '@/components/ui/Badge';
 import EmptyState from '@/components/ui/EmptyState';
 import { CardsSkeleton, TableSkeleton } from '@/components/ui/Skeletons';
-import type { MarketStatusInfo } from '@/components/layout/MarketStatusPill';
-import type { Stock } from '@/types';
+import type { MarketStatusInfo, Stock } from '@/types';
 
 type Filter = 'all' | 'gainers' | 'losers' | 'active';
 type SortKey = 'symbol' | 'ltp' | 'changePercent' | 'volume' | 'turnover' | 'lastUpdated';
@@ -70,18 +69,20 @@ export default function LiveMarket() {
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [prices, setPrices] = useState<Stock[]>([]);
 
+  useMarketStatusStream();
+
   const { data, isLoading } = useQuery<Stock[]>({
     queryKey: ['market-stocks'],
     queryFn: async () => (await api.get('/market/stocks')).data,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
   });
 
   const { data: status } = useQuery<MarketStatusInfo>({
     queryKey: ['market-status'],
     queryFn: async () => (await api.get('/market/status')).data,
-    refetchInterval: 60_000,
-    staleTime: 30_000,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
   });
 
   useEffect(() => {

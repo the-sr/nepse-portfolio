@@ -154,13 +154,19 @@ public class NepseApiClient {
         return null;
     }
 
-    /** Best-effort business-date grab; tolerates missing or sparse payloads. */
+    /**
+     * Best-effort business-date grab; tolerates missing or sparse payloads.
+     * NEPSE currently emits {@code asOf} instead of {@code businessDate}, so
+     * both spellings are accepted.
+     */
     static String extractBusinessDate(ObjectMapper mapper, String body) {
         try {
             JsonNode root = mapper.readTree(body);
-            JsonNode value = root.path("businessDate");
-            if (value.isTextual() && !value.asText().isBlank()) {
-                return value.asText().trim();
+            for (String field : List.of("businessDate", "asOf")) {
+                JsonNode value = root.path(field);
+                if (value.isTextual() && !value.asText().isBlank()) {
+                    return value.asText().trim();
+                }
             }
         } catch (IOException ignored) {
             // The status probe already logged the malformed payload.

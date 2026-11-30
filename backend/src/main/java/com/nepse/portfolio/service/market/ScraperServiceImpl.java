@@ -6,6 +6,7 @@ import com.nepse.portfolio.repository.ScrapeRunRepository;
 import com.nepse.portfolio.utils.scraper.ScrapedQuote;
 
 import com.nepse.portfolio.service.alert.AlertService;
+import com.nepse.portfolio.dto.MarketDtos.MarketStatusDto;
 import com.nepse.portfolio.dto.MarketDtos.StockDto;
 import com.nepse.portfolio.model.PriceHistory;
 import com.nepse.portfolio.repository.PriceHistoryRepository;
@@ -19,6 +20,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.LocalDate;
@@ -51,15 +53,14 @@ public class ScraperServiceImpl implements ScraperService {
 
     private final boolean enabled;
     private final ZoneId zone;
-    /** Session window (config-driven): fetches only run inside it (unless forced). */
+    /** Session window (config-driven): status and quote fetches run inside it (unless forced). */
     private final LocalTime activeFrom;
     private final LocalTime activeTo;
 
-    /** NEPSE's own open/closed verdict is checked roughly hourly (11:00, 12:00,
-     *  13:00, 14:00 and the last cycle before 15:00) and gates the quote fetch. */
-    private static final long STATUS_TTL_MS = 3_600_000;
-    private volatile MarketStatus statusCache;
-    private volatile long statusFetchedAtMs;
+    /** Latest open/closed verdict, refreshed by the scheduled 90s tick.
+     *  Reads never call NEPSE; this is the single snapshot used by the status
+     *  endpoint, the quote gate and the SSE status event. */
+    private volatile MarketStatusDto currentStatus;
 
     public ScraperServiceImpl(List<MarketDataProvider> providers,
                           StockRepository stockRepository,
@@ -72,8 +73,8 @@ public class ScraperServiceImpl implements ScraperService {
                           MarketCalendarService marketCalendarService,
                           @Value("${app.scraper.enabled:true}") boolean enabled,
                           @Value("${app.scraper.timezone:Asia/Kathmandu}") String timezone,
-                          @Value("${app.scraper.active-from:11:00}") String activeFrom,
-                          @Value("${app.scraper.active-to:15:00}") String activeTo,
+                          @Value("${app.scraper.active-from:10:58}") String activeFrom,
+                          @Value("${app.scraper.active-to:15:02}") String activeTo,
                           @Value("${app.market.providers:nepse,sharesansar}") String providerOrder) {
         this.stockRepository = stockRepository;
         this.historyRepository = historyRepository;
@@ -104,7 +105,7 @@ public class ScraperServiceImpl implements ScraperService {
             return status("A scrape is already running");
         }
 
-        // Session window (default 11:00-15:00 Nepal time): periodic runs make no
+        // Session window (default 10:58-15:02 Nepal time): periodic runs make no
         // requests while NEPSE is closed, saving battery/egress. Admin "force"
         // bypasses the window; the dedupe still protects every store path.
         if (!force && !inSession()) {
@@ -112,7 +113,7 @@ public class ScraperServiceImpl implements ScraperService {
                     + activeFrom.toString() + "-" + activeTo.toString());
         }
 
-        MarketStatus market = marketStatus();
+        MarketStatusDto market = currentStatus();
 
         // NEPSE's verdict gates the fetch: holidays, weekends and halts make no
         // quote requests at all (the dedupe would discard them anyway). Admin
@@ -282,37 +283,53 @@ public class ScraperServiceImpl implements ScraperService {
         return one.compareTo(other) != 0;
     }
 
-    private MarketStatus marketStatus() {
-        long now = System.currentTimeMillis();
-        MarketStatus cached = statusCache;
-        if (cached != null && now - statusFetchedAtMs < STATUS_TTL_MS) {
-            return cached;
+    /**
+     * Called by the same 90s scheduler tick as {@link #scrape(boolean)}.
+     * Inside the session window NEPSE's own verdict is used; outside it we do
+     * not hammer the endpoint and simply publish a closed snapshot so the UI
+     * never keeps showing "Open" overnight.
+     */
+    @Override
+    public void refreshMarketStatus() {
+        MarketStatusDto resolved;
+        if (!inSession()) {
+            resolved = new MarketStatusDto(false, "CALENDAR", null, Instant.now());
+        } else {
+            resolved = nepseApiClient.fetchMarketStatus()
+                    .map(open -> new MarketStatusDto(
+                            open.open(), "API", open.businessDate(), Instant.now()))
+                    .orElseGet(() -> new MarketStatusDto(
+                            marketCalendarService.isMarketOpen(), "CALENDAR", null, Instant.now()));
         }
-        MarketStatus resolved = nepseApiClient.fetchMarketStatus()
-                .map(open -> new MarketStatus(open.open(), StatusSource.API, open.businessDate()))
-                .orElseGet(() -> new MarketStatus(
-                        marketCalendarService.isMarketOpen(), StatusSource.CALENDAR, null));
-        statusFetchedAtMs = now;
-        statusCache = resolved;
-        return resolved;
+        currentStatus = resolved;
+        streamService.broadcastMarketStatus(resolved);
+    }
+
+    /** Reads never call NEPSE; the first caller lazily seeds the snapshot. */
+    private MarketStatusDto currentStatus() {
+        MarketStatusDto status = currentStatus;
+        if (status == null) {
+            refreshMarketStatus();
+            status = currentStatus;
+        }
+        return status;
     }
 
     @Override
     public boolean isMarketOpen() {
-        // Calendar-only check; NEPSE's own verdict is reported through the
-        // "marketStatus" entry of the status payload.
-        return marketCalendarService.isMarketOpen();
+        return currentStatus().open();
     }
 
     /** Logged-in-user view of the market feed, consumed by the status pill. */
     @Override
     public Map<String, Object> publicStatus() {
-        MarketStatus market = marketStatus();
+        MarketStatusDto market = currentStatus();
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("marketStatus", Map.of(
                 "open", market.open(),
-                "source", market.source().name(),
-                "businessDate", market.businessDate() == null ? "" : market.businessDate()));
+                "source", market.source(),
+                "businessDate", market.businessDate() == null ? "" : market.businessDate(),
+                "fetchedAt", market.fetchedAt() == null ? "" : market.fetchedAt().toString()));
         payload.put("totalStocks", stockRepository.count());
         payload.put("activeStocks", stockRepository.countByActiveTrue());
         runRepository.findTopByOrderByStartedAtDesc().ifPresent(run -> {
@@ -327,7 +344,8 @@ public class ScraperServiceImpl implements ScraperService {
     public Map<String, Object> status(String message) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("enabled", enabled);
-        payload.put("marketOpen", isMarketOpen());        payload.put("timezone", zone.getId());
+        payload.put("marketOpen", isMarketOpen());
+        payload.put("timezone", zone.getId());
         payload.put("totalStocks", stockRepository.count());
         payload.put("activeStocks", stockRepository.countByActiveTrue());
         payload.put("liveStocks", stockRepository.countBySource("SCRAPED"));
@@ -335,11 +353,12 @@ public class ScraperServiceImpl implements ScraperService {
                 "name", p.name(),
                 "description", p.description())).toList());
 
-        MarketStatus market = marketStatus();
+        MarketStatusDto market = currentStatus();
         payload.put("marketStatus", Map.of(
                 "open", market.open(),
-                "source", market.source().name(),
-                "businessDate", market.businessDate() == null ? "" : market.businessDate()));
+                "source", market.source(),
+                "businessDate", market.businessDate() == null ? "" : market.businessDate(),
+                "fetchedAt", market.fetchedAt() == null ? "" : market.fetchedAt().toString()));
         MarketCalendarService.CalendarView calendar = marketCalendarService.view();
         payload.put("calendar", Map.of(
                 "tradingDays", calendar.tradingDays(),
@@ -399,13 +418,6 @@ public class ScraperServiceImpl implements ScraperService {
 
     private record ApplyResult(List<Stock> stocks, List<StockDto> dtos, int matched,
                                int updated, int unchanged) {
-    }
-
-    private enum StatusSource {
-        API, CALENDAR
-    }
-
-    private record MarketStatus(boolean open, StatusSource source, String businessDate) {
     }
 
     private record BarKey(Long stockId, LocalDate tradeDate) {

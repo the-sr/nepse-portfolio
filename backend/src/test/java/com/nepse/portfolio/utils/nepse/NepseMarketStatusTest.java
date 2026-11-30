@@ -18,6 +18,8 @@ class NepseMarketStatusTest {
         assertThat(NepseApiClient.parseMarketStatus(mapper,
                 "{\"marketOpen\":true}")).isTrue();
         assertThat(NepseApiClient.parseMarketStatus(mapper,
+                "{\"isOpen\":\"OPEN\",\"asOf\":\"2026-11-30T11:18:59\"}")).isTrue();
+        assertThat(NepseApiClient.parseMarketStatus(mapper,
                 "{\"status\":\"OPEN\"}")).isTrue();
         assertThat(NepseApiClient.parseMarketStatus(mapper,
                 "{\"status\":\"CLOSED\"}")).isFalse();
@@ -42,6 +44,9 @@ class NepseMarketStatusTest {
                 .isEqualTo("2026-10-21");
         assertThat(NepseApiClient.extractBusinessDate(mapper,
                 "{\"marketOpen\":true}")).isNull();
+        assertThat(NepseApiClient.extractBusinessDate(mapper,
+                "{\"isOpen\":\"OPEN\",\"asOf\":\"2026-11-30T11:18:59.933945\"}"))
+                .isEqualTo("2026-11-30T11:18:59.933945");
         assertThat(NepseApiClient.extractBusinessDate(mapper, "not json")).isNull();
     }
 }
